@@ -1,0 +1,155 @@
+<%
+// ---- safe locals ----
+const _step   = (typeof step   !== 'undefined') ? step   : 'scan';
+const _member = (typeof member !== 'undefined') ? member : null;
+const _inv    = Array.isArray(inventory) ? inventory : [];
+const _loans  = Array.isArray(loans) ? loans : [];
+const today   = new Date().toISOString().slice(0,10);
+%>
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <title>การยืมอุปกรณ์</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    :root{--bg:#f3f4f6}
+    body{font-family:'Prompt',sans-serif;background:var(--bg)}
+    .wrap{max-width:420px;margin:24px auto;background:#fff;border-radius:16px;box-shadow:0 4px 12px rgba(0,0,0,.08);padding:28px}
+    h1{font-weight:600;text-align:center;margin-bottom:14px}
+    .card-inner{border:1px solid #e5e7eb;border-radius:14px;padding:22px;box-shadow:0 2px 6px rgba(0,0,0,.05)}
+    .avatar{width:120px;height:120px;border-radius:18px;background:#fafafa;box-shadow:0 4px 12px rgba(0,0,0,.08);display:flex;align-items:center;justify-content:center;margin:0 auto 14px}
+    .avatar svg{width:64px;height:64px;color:#6b7280}
+    .label{font-size:.9rem;color:#6b7280;margin-bottom:6px}
+    .btn-warning{background:#fbbf24;border:none}
+    .muted{color:#6b7280;font-size:.9rem}
+    .list-mini{border:1px dashed #e5e7eb;border-radius:12px;padding:10px 12px;background:#fcfcfc}
+  </style>
+</head>
+<body>
+
+  <!-- กล่องข้อความจาก server (ถ้ามี) -->
+  <% if (typeof message !== 'undefined' && message) { %>
+    <div class="wrap">
+      <div class="alert alert-warning text-center mb-0"><%= message %></div>
+    </div>
+  <% } %>
+
+  <% if (_step === 'scan') { %>
+    <div class="wrap">
+      <h1>การยืมอุปกรณ์</h1>
+
+      <div class="alert alert-info">สแกน QR ที่หน้า “เจ้าหน้าที่” หรือกรอกรหัสสมาชิกด้านล่าง</div>
+
+      <!-- ฟอร์มค้นหาสมาชิกด้วยตนเอง -->
+      <form method="post" action="/borrow/scan" class="mt-2">
+        <label class="form-label">รหัสจาก QR / รหัสนักศึกษา / เลขบัตรประชาชน</label>
+        <input type="text" name="qr" class="form-control" required autofocus placeholder="เช่น 650123456789">
+        <button class="btn btn-primary w-100 mt-2">ค้นหา</button>
+      </form>
+
+      <a class="btn btn-outline-secondary w-100 mt-2" href="/staff-home">ไปหน้าเจ้าหน้าที่ (สแกนด้วยกล้อง)</a>
+    </div>
+  <% } %>
+
+  <% if (_step === 'notfound') { %>
+    <div class="wrap">
+      <h1>การยืมอุปกรณ์</h1>
+      <div class="alert alert-danger">ไม่พบสมาชิก: <strong><%= _member %></strong></div>
+
+      <a class="btn btn-outline-secondary w-100 mt-2" href="/staff-home">กลับไปสแกนด้วยกล้อง</a>
+    </div>
+  <% } %>
+
+  <% if (_step === 'select') { %>
+    <div class="wrap">
+      <h1>การยืมอุปกรณ์</h1>
+
+      <div class="card-inner mb-3">
+        <!-- รูปโปรไฟล์/ไอคอน -->
+        <div class="avatar">
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+              d="M15.75 7.5a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.5 19.5a7.5 7.5 0 0 1 15 0"/>
+          </svg>
+        </div>
+
+        <!-- ชื่อสมาชิก -->
+        <div class="text-center mb-3">
+          <div class="muted">สมาชิก</div>
+          <div class="fw-semibold"><%= _member.full_name %></div>
+        </div>
+
+        <!-- ฟอร์มยืม -->
+        <form method="post" action="/borrow/submit" class="mt-2">
+          <!-- วันที่ -->
+          <div class="mb-3">
+            <div class="label">วันที่</div>
+            <input type="date" name="borrow_date" class="form-control" value="<%= today %>" required>
+          </div>
+
+          <!-- อุปกรณ์ (แนบ data-stock เพื่อใช้จำกัดจำนวน) -->
+          <div class="mb-3">
+            <div class="label">อุปกรณ์</div>
+            <select name="inventory_id" class="form-select" required id="inv">
+              <% if (!_inv.length) { %>
+                <option value="">-- ไม่มีอุปกรณ์พร้อมยืม --</option>
+              <% } else { _inv.forEach(i => { %>
+                <option value="<%= i.id %>" data-stock="<%= i.stock %>">
+                  <%= i.name %> (คงเหลือ <%= i.stock %>)
+                </option>
+              <% }) } %>
+            </select>
+          </div>
+
+          <!-- จำนวน (จะถูกเติมตามสต็อกด้วย JS) -->
+          <div class="mb-2">
+            <div class="label">จำนวน</div>
+            <select name="qty" class="form-select" required id="qty"></select>
+          </div>
+
+          <input type="hidden" name="member_id" value="<%= _member.id %>">
+          <button class="btn btn-warning w-100 fw-semibold mt-2" type="submit">บันทึก</button>
+        </form>
+      </div>
+
+      <!-- แสดงที่ยังไม่คืน -->
+      <% if (_loans.length) { %>
+        <div class="list-mini">
+          <div class="fw-semibold mb-2">รายการที่ยังไม่คืน</div>
+          <ul class="mb-0">
+            <% _loans.forEach(l => { %>
+              <li><%= l.name %> × <%= l.qty %> (ยืมเมื่อ <%= new Date(l.borrowed_at).toLocaleString() %>)</li>
+            <% }) %>
+          </ul>
+        </div>
+      <% } %>
+    </div>
+  <% } %>
+
+  <!-- สคริปต์ปรับจำนวนตามสต็อก (สูงสุด 10 ชิ้นต่อครั้ง) -->
+  <script>
+  (function(){
+    const selInv = document.getElementById('inv');
+    const selQty = document.getElementById('qty');
+    if (!selInv || !selQty) return;
+
+    function rebuildQty() {
+      const opt = selInv.options[selInv.selectedIndex];
+      const stock = parseInt(opt?.dataset.stock || '0', 10);
+      const max = Math.max(1, Math.min(stock, 10)); // 1..10 หรือเท่าที่สต็อกมี (ไม่เกิน 10)
+      selQty.innerHTML = '';
+      for (let n = 1; n <= max; n++) {
+        const o = document.createElement('option');
+        o.value = n; o.textContent = n;
+        selQty.appendChild(o);
+      }
+    }
+    rebuildQty();
+    selInv.addEventListener('change', rebuildQty);
+  })();
+  </script>
+</body>
+</html>
